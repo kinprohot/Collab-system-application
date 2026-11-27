@@ -1,0 +1,45 @@
+@startuml sequence-chat-preview
+title Sequence: TCP Group Chat, Presence & Async SSRF-Safe Link Preview
+
+actor "Client A\n(WorkspaceController)" as ClientA
+participant "CollabClientEngine\n& TcpClientAdapter" as EngineA
+participant "TcpServer &\nTcpDispatcher" as Server
+participant "ChatController" as ChatCtrl
+participant "ChatService &\nLinkPreviewService" as Service
+participant "SafeHttpFetcher\n& SsrfGuard" as Fetcher
+database "MySQL 8.0\n(messages, link_previews)" as DB
+actor "Client B\n(Room Member)" as ClientB
+
+== Gui tin nhan & Phat thoi gian thuc ==
+ClientA -> EngineA : sendChatMessage(roomId, text)
+EngineA -> Server : PacketEnvelope(CHAT_SEND_REQ, token, SendChatRequest)
+Server -> Server : requireAuth() & check !isExpired()
+Server -> ChatCtrl : handleSendChat(session, req)
+ChatCtrl -> Service : sendMessage(roomId, userId, username, content)
+Service -> Service : check roomRepository.isMember()\n+ InputValidator.validateChatMessage()
+Service -> DB : INSERT INTO messages (...)
+Service --> ChatCtrl : ChatMessageDto
+ChatCtrl -> Server : sessionRegistry.broadcastToRoom(roomId, CHAT_MESSAGE_EVENT)
+Server --> EngineA : PacketEnvelope(CHAT_MESSAGE_EVENT)
+Server --> ClientB : PacketEnvelope(CHAT_MESSAGE_EVENT)
+
+== Yeu cau xem truoc lien ket (Bat dong bo tren linkPreviewPool) ==
+ClientA -> EngineA : URL phat hien -> sendRequest(LINK_PREVIEW_REQ)
+EngineA -> Server : PacketEnvelope(LINK_PREVIEW_REQ, LinkPreviewRequest(roomId, messageId, url))
+Server -> ChatCtrl : handleLinkPreviewRequest(session, req)
+ChatCtrl -> Service : verifyPreviewRequestAccess(roomId, userId, messageId)
+ChatCtrl -> Service : previewPool.submit(() -> fetchAndCachePreview(messageId, url))
+activate Service
+Service -> DB : findValidCachedPreview(urlHash, now)
+alt Chua co cache hop le
+  Service -> Fetcher : fetchPreview(normalizedUrl)
+  Fetcher -> Fetcher : SsrfGuard.validateAndResolve()\nHEAD -> GET (<= 512 KiB HTML, <= 128 KiB img)
+  Fetcher --> Service : LinkPreviewResult
+  Service -> DB : upsert into link_previews
+end
+Service --> ChatCtrl : LinkPreviewDto
+deactivate Service
+ChatCtrl -> Server : sessionRegistry.broadcastToRoom(roomId, LINK_PREVIEW_EVENT)
+Server --> EngineA : PacketEnvelope(LINK_PREVIEW_EVENT)
+Server --> ClientB : PacketEnvelope(LINK_PREVIEW_EVENT)
+@enduml

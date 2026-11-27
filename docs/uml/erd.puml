@@ -1,0 +1,141 @@
+@startuml erd
+title Entity Relationship Diagram: collab_db (MySQL 8.0 / database/schema.sql)
+
+entity "schema_migrations" as schema_migrations {
+  * version : VARCHAR(32) <<PK>>
+  --
+  * description : VARCHAR(255)
+  * checksum_sha256 : CHAR(64)
+  * applied_at : DATETIME(3)
+}
+
+entity "users" as users {
+  * id : BIGINT UNSIGNED <<PK, AI>>
+  --
+  * username : VARCHAR(32) <<UK uq_users_username>>
+  * password_hash : VARCHAR(60)
+  * display_name : VARCHAR(64)
+  * role : VARCHAR(16)
+  * created_at : DATETIME(3)
+  * updated_at : DATETIME(3)
+}
+
+entity "rooms" as rooms {
+  * id : BIGINT UNSIGNED <<PK, AI>>
+  --
+  * name : VARCHAR(64) <<UK uq_rooms_name>>
+  * description : VARCHAR(255)
+  * multicast_ip : VARCHAR(15) <<UK uq_rooms_multicast>>
+  * multicast_port : INT UNSIGNED <<UK uq_rooms_multicast>>
+  * created_by : BIGINT UNSIGNED <<FK>>
+  * created_at : DATETIME(3)
+}
+
+entity "room_members" as room_members {
+  * room_id : BIGINT UNSIGNED <<PK, FK>>
+  * user_id : BIGINT UNSIGNED <<PK, FK>>
+  --
+  * joined_at : DATETIME(3)
+}
+
+entity "messages" as messages {
+  * id : BIGINT UNSIGNED <<PK, AI>>
+  --
+  * room_id : BIGINT UNSIGNED <<FK>>
+  * sender_id : BIGINT UNSIGNED <<FK>>
+  * message_type : VARCHAR(16)
+  * content : TEXT
+  * created_at : DATETIME(3)
+}
+
+entity "link_previews" as link_previews {
+  * url_hash : CHAR(64) <<PK>>
+  --
+  * normalized_url : VARCHAR(1024)
+  * title : VARCHAR(255)
+  * description : VARCHAR(512)
+  og_image_url : VARCHAR(1024)
+  thumbnail_blob : MEDIUMBLOB
+  * content_type : VARCHAR(128)
+  * fetched_at : DATETIME(3)
+  * expires_at : DATETIME(3)
+}
+
+entity "file_transfers" as file_transfers {
+  * transfer_id : CHAR(36) <<PK>>
+  --
+  * room_id : BIGINT UNSIGNED <<FK>>
+  * sender_id : BIGINT UNSIGNED <<FK>>
+  receiver_id : BIGINT UNSIGNED <<FK>>
+  * file_name : VARCHAR(255)
+  * file_size : BIGINT UNSIGNED
+  * sha256_hash : CHAR(64)
+  * status : VARCHAR(24)
+  * bytes_transferred : BIGINT UNSIGNED
+  * created_at : DATETIME(3)
+  * updated_at : DATETIME(3)
+}
+
+entity "quizzes" as quizzes {
+  * id : BIGINT UNSIGNED <<PK, AI>>
+  --
+  room_id : BIGINT UNSIGNED <<FK>>
+  * title : VARCHAR(160)
+  * description : VARCHAR(500)
+  * duration_sec : INT UNSIGNED
+  * created_by : BIGINT UNSIGNED <<FK>>
+  * is_active : TINYINT(1)
+  * created_at : DATETIME(3)
+}
+
+entity "quiz_questions" as quiz_questions {
+  * id : BIGINT UNSIGNED <<PK, AI>>
+  --
+  * quiz_id : BIGINT UNSIGNED <<FK>>
+  * question_order : INT UNSIGNED <<UK uq_quiz_question_order>>
+  * prompt : VARCHAR(1000)
+  * options_json : JSON
+  * correct_index : TINYINT UNSIGNED
+  * points : INT UNSIGNED
+}
+
+entity "quiz_submissions" as quiz_submissions {
+  * id : BIGINT UNSIGNED <<PK, AI>>
+  --
+  * quiz_id : BIGINT UNSIGNED <<FK, UK uq_quiz_user>>
+  * user_id : BIGINT UNSIGNED <<FK, UK uq_quiz_user>>
+  * score : INT UNSIGNED
+  * max_score : INT UNSIGNED
+  * duration_ms : BIGINT UNSIGNED
+  * submitted_at : DATETIME(3)
+}
+
+entity "quiz_answers" as quiz_answers {
+  * submission_id : BIGINT UNSIGNED <<PK, FK>>
+  * question_id : BIGINT UNSIGNED <<PK, FK>>
+  --
+  * selected_index : TINYINT
+  * is_correct : TINYINT(1)
+}
+
+users ||--o{ rooms : "created_by (RESTRICT)"
+users ||--o{ room_members : "user_id (CASCADE)"
+rooms ||--o{ room_members : "room_id (CASCADE)"
+rooms ||--o{ messages : "room_id (CASCADE)"
+users ||--o{ messages : "sender_id (RESTRICT)"
+rooms ||--o{ file_transfers : "room_id (CASCADE)"
+users ||--o{ file_transfers : "sender_id (RESTRICT)"
+users |o--o{ file_transfers : "receiver_id (SET NULL)"
+rooms |o--o{ quizzes : "room_id (SET NULL)"
+users ||--o{ quizzes : "created_by (RESTRICT)"
+quizzes ||--o{ quiz_questions : "quiz_id (CASCADE)"
+quizzes ||--o{ quiz_submissions : "quiz_id (CASCADE)"
+users ||--o{ quiz_submissions : "user_id (CASCADE)"
+quiz_submissions ||--o{ quiz_answers : "submission_id (CASCADE)"
+quiz_questions ||--o{ quiz_answers : "question_id (CASCADE)"
+
+note bottom of link_previews
+  Cache doc lap tra cuu bang SHA-256 cua normalized_url
+  (khong rang buoc FK truc tiep voi messages trong schema.sql).
+end note
+@enduml

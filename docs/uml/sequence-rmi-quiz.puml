@@ -1,0 +1,50 @@
+@startuml sequence-rmi-quiz
+title Sequence: Decoupled Java RMI Quiz Service (HMAC Auth, RmiFilterFactory & Auto-Grading)
+
+actor "User\n(Teacher / Student)" as ClientUI
+participant "QuizRmiClientAdapter\n(Client)" as RmiClient
+participant "TcpServer\n(:9000)" as TcpServer
+box "Decoupled JVM (QuizRmiServerMain :1099/:1100)" #EEF2FF
+  participant "RMI Registry &\nRmiFilterFactory" as Filter
+  participant "QuizRemoteServiceImpl\n(CollabQuizService)" as RmiImpl
+  participant "QuizService\n(Business Logic)" as QuizSvc
+  participant "JdbcQuizRepository\n& JdbcRoomRepository" as Repo
+end box
+database "MySQL 8.0\n(quizzes, quiz_questions,\nquiz_submissions, quiz_answers)" as DB
+
+ClientUI -> TcpServer : LOGIN_REQ
+TcpServer --> ClientUI : AuthResponse(sessionToken HMAC-SHA256)
+
+== Tao de thi (Chi TEACHER / ADMIN) ==
+ClientUI -> RmiClient : createQuiz(CreateQuizRequest)
+RmiClient -> Filter : Lookup "CollabQuizService" & invoke\n(ObjectInputFilter allowlist: maxdepth=10, Proxy check)
+Filter -> RmiImpl : createQuiz(sessionToken, CreateQuizRequest)
+RmiImpl -> QuizSvc : createQuiz(token, req)
+QuizSvc -> QuizSvc : verifyToken() & kiem tra role == TEACHER/ADMIN\n& ensureRoomAccess(roomId, userId)
+QuizSvc -> Repo : createQuiz(req, creatorId)
+Repo -> DB : Tx INSERT quizzes + quiz_questions
+RmiImpl --> RmiClient : QuizSummaryDto (hoac RemoteException da xoa stackTrace)
+
+== Lam bai & Nop bai (Student / Member) ==
+ClientUI -> RmiClient : startQuiz(quizId)
+RmiClient -> RmiImpl : startQuizAttempt(sessionToken, quizId)
+RmiImpl -> QuizSvc : startQuizAttempt(token, quizId)
+QuizSvc -> Repo : findQuizById() & findQuestionsByQuizId()
+QuizSvc -> QuizSvc : Ghi activeAttemptStarts.putIfAbsent(quizId:userId, now)\nLoai bo correctIndex -> QuestionDto
+RmiImpl --> ClientUI : QuizDetailDto (khong co dap an dung)
+
+ClientUI -> RmiClient : submitQuiz(QuizSubmissionDto)
+RmiClient -> RmiImpl : submitAnswers(sessionToken, submission)
+RmiImpl -> QuizSvc : submitAnswers(token, submission)
+QuizSvc -> QuizSvc : Kiem tra active, room access, hasUserSubmitted,\neffectiveDuration <= durationSec*1000 + 30s
+QuizSvc -> QuizSvc : Cham diem phia server (totalScore, correctCount)
+QuizSvc -> Repo : saveSubmissionAtomic(...)
+Repo -> DB : Tx INSERT quiz_submissions + quiz_answers
+RmiImpl --> ClientUI : QuizResultDto
+
+ClientUI -> RmiClient : getLeaderboard(quizId)
+RmiClient -> RmiImpl : getLeaderboard(sessionToken, quizId, limit)
+RmiImpl -> Repo : findLeaderboard(quizId, limit)
+Repo -> DB : SELECT ORDER BY score DESC, duration_ms ASC
+RmiImpl --> ClientUI : List<LeaderboardEntryDto>
+@enduml

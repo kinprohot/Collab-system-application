@@ -1,0 +1,65 @@
+@startuml activity-flows
+title Activity Flows: SSRF-Safe Link Preview & Resumable P2P File Transfer
+
+|LinkPreviewService + SafeHttpFetcher (HTTP/HTTPS)|
+start
+:Nhan LINK_PREVIEW_REQ(roomId, messageId, rawUrl);
+:Kiem tra thanh vien phong & message thuoc roomId;
+if (URL hop le & da co cache trong link_previews chua het han?) then (Co cache)
+  :Tra LinkPreviewDto tu MySQL;
+  stop
+else (Chua cache)
+  :Khoi tao deadlineNanos (toi da 12s / 3*readTimeout);
+  repeat
+    :SsrfGuard.validateAndResolve(uri)\n(chi http/https, port 80/443, cam userinfo,\nphan giai DNS chan private/loopback/link-local/CGNAT/ULA);
+    if (IP bi chan hoac DNS loi?) then (Bi chan)
+      :Nem SsrfBlockedException & bo qua;
+      stop
+    endif
+    :Mo ket noi ghim IP qua Proxy.NO_PROXY\n(+ PinnedAddressSslSocketFactory neu HTTPS,\ninstanceFollowRedirects = false);
+    :Gui HEAD kiem tra status & Content-Type;
+    if (3xx Redirect?) then (Co)
+      :Kiem tra so hop <= MAX_REDIRECTS (3)\n& resolve Location -> vong lai SsrfGuard;
+    else (2xx OK)
+      if (Content-Type la HTML/XHTML?) then (Khong)
+        :Nem IOException tu choi MIME khong hop le;
+        stop
+      endif
+      :Gui GET doc stream co gioi han (<= 512 KiB HTML);
+      :HtmlMetadataParser boc title, description, og:image;
+      :Tai thumbnail neu og:image hop le (<= 128 KiB image/*);
+      :Luu cache vao MySQL link_previews & day LINK_PREVIEW_EVENT;
+      stop
+    endif
+  repeat while (Chua qua 3 redirect)
+endif
+
+|P2PFileClientAdapter + ResumableFileStorage (P2P TCP)|
+start
+:Nhan FileOfferEvent(transferId, fileName, fileSize, sha256, senderIp, senderP2pTcpPort, transferToken);
+:resolveSafeChildPath(downloadDir, fileName);
+if (fileSize <= 0 hoac > 512 MiB hoac SHA-256 sai?) then (Khong hop le)
+  :Tu choi offer;
+  stop
+endif
+:prepareResumeOffset() kiem tra .part & .meta\n(khop transferId, sha256, fileSize -> lay offset);
+:Ket noi TCP truc tiep toi senderIp:senderP2pTcpPort;
+:Gui P2PFileFrame(PULL_REQ, offset, "transferId|transferToken");
+while (Doc frame tu P2PFileServerAdapter) is (DATA)
+  if (Co yeu cau Cancel?) then (Co)
+    :Gui frame CANCEL & dong FileChannel\n(giu lai .part va .meta de tai tiep);
+    stop
+  endif
+  :validateChunkBounds(fileSize, frame.offset(), len);
+  :Ghi chunk vao tep .part tai dung offset;
+endwhile
+:Nhan frame EOF -> dong FileChannel;
+:verifyAndFinalize(): kiem tra Files.size == fileSize & SHA-256;
+if (SHA-256 khop?) then (Khop)
+  :Files.move(.part -> fileName) va xoa .meta;
+  :Trang thai VERIFIED;
+else (Sai lech)
+  :Xoa .part & .meta, bao FileTransferException;
+endif
+stop
+@enduml

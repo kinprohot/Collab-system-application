@@ -1,0 +1,51 @@
+@startuml sequence-p2p-file
+title Sequence: Hybrid P2P TCP File Transfer, .part Resume & Relay Fallback
+
+actor "Sender Client\n(WorkspaceController)" as SenderUI
+participant "P2PFileServerAdapter\n(Sender P2P Port)" as P2PServer
+participant "TcpServer &\nPeerSignalingController" as Server
+participant "PeerDirectoryService &\nJdbcFileTransferRepo" as Directory
+database "MySQL 8.0\n(file_transfers)" as DB
+participant "P2PFileClientAdapter &\nResumableFileStorage" as P2PClient
+actor "Receiver Client\n(WorkspaceController)" as ReceiverUI
+
+SenderUI -> SenderUI : Tinh Sha256Util.sha256File(path)\nLuu vao ConcurrentHashMap pendingHostedPaths
+SenderUI -> Server : FILE_OFFER_REQ(roomId, targetUserId, fileName, fileSize, sha256)
+Server -> Directory : createFileOffer(...)
+Directory -> Directory : Kiem tra room member & fileSize <= 512 MiB\nSinh transferId + transferToken (TTL 1800s)
+Directory -> DB : INSERT file_transfers (status = PENDING)
+Directory --> Server : FileOfferEvent(senderIp, senderP2pTcpPort, transferToken)
+Server --> SenderUI : FILE_OFFER_EVENT
+SenderUI -> P2PServer : registerHostedOffer(offer, localPath)\nhostFile(transferId, transferToken, path)
+Server --> ReceiverUI : FILE_OFFER_EVENT(transferId, senderIp, senderP2pTcpPort, transferToken)
+
+== Ket noi truc tiep P2P TCP (Co ho tro Pause / Resume) ==
+ReceiverUI -> P2PClient : downloadOffer(offer, cancelFlag, progressCb)
+P2PClient -> P2PClient : prepareResumeOffset() -> doc .part & .meta -> resumeOffset
+P2PClient -> P2PServer : Direct TCP Socket Connect(senderIp, senderP2pTcpPort)
+P2PClient -> P2PServer : P2PFileFrame(PULL_REQ, offset=resumeOffset, "transferId|transferToken")
+P2PServer -> P2PServer : constantTimeEquals(token) & check TTL & 0 <= offset <= fileSize
+
+loop Cho toi khi het tep hoac Cancel
+  P2PServer --> P2PClient : P2PFileFrame(DATA, offset, chunk <= 32 KiB)
+  P2PClient -> P2PClient : validateChunkBounds() & writeAt(.part)
+  alt Nguoi dung bam Pause / Cancel
+    P2PClient -> P2PServer : P2PFileFrame(CANCEL, 0, [])
+    ReceiverUI -> Server : FILE_CANCEL_REQ(transferId, roomId, reason)
+    Server -> Directory : cancelTransfer(transferId, requesterId)
+    Directory -> DB : UPDATE file_transfers SET status = 'CANCELLED'
+    Server --> SenderUI : FILE_CANCEL_EVENT
+  end
+end
+
+P2PServer --> P2PClient : P2PFileFrame(EOF, totalBytes, [])
+P2PClient -> P2PClient : Dong FileChannel\nverifyAndFinalize(): check size + SHA-256 -> atomic move .part -> finalPath
+ReceiverUI --> ReceiverUI : Cap nhat UI status = VERIFIED
+
+== Kênh du phong qua Server khi NAT chan ==
+opt Neu dung kenh relay du phong
+  SenderUI -> Server : FILE_RELAY_CHUNK(transferId, roomId, targetUserId, opCode, offset, dataBase64)
+  Server -> Directory : validateFileRelay(transferId, roomId, senderId, targetUserId)
+  Server --> ReceiverUI : FILE_RELAY_CHUNK
+end
+@enduml

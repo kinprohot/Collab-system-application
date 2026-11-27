@@ -1,0 +1,47 @@
+@startuml sequence-multicast
+title Sequence: Room-Scoped UDP Multicast Presentation (230.0.x.y)
+
+actor "Presenter" as PresenterUI
+participant "CollabClientEngine &\nMulticastRoomSession (P)" as SessionP
+participant "TcpServer &\nPeerSignalingController" as Server
+collections "UDP Multicast Group\n(230.0.x.y : 5500 + roomId%1000)" as MCGroup
+participant "MulticastRoomSession (M1)" as SessionM1
+participant "MulticastRoomSession (M2)" as SessionM2
+
+PresenterUI -> Server : MULTICAST_START_REQ(roomId, title)
+Server -> Server : PeerDirectoryService.startMulticast()\n(atomic compute trong activePresenters)
+Server --> PresenterUI : MULTICAST_START_EVENT(MulticastInfoDto)
+Server --> SessionM1 : MULTICAST_START_EVENT
+Server --> SessionM2 : MULTICAST_START_EVENT
+
+note over SessionM1, SessionM2
+  Moi client tham gia nhom bang MulticastNetworkSelector
+  (auto / loopback / IP NIC) ngay khi activateRoom(room).
+end note
+
+== Phat thong bao Text (ANNOUNCE = 1) ==
+PresenterUI -> SessionP : sendAnnouncement(presenterId, text)
+SessionP -> SessionP : Cat UTF-8 an toan <= 1200B\nMulticastPacketCodec.encode(0x434D + CRC32)
+SessionP -> MCGroup : send(DatagramPacket -> groupIp:port)
+MCGroup --> SessionM1 : Multicast Datagram
+MCGroup --> SessionM2 : Multicast Datagram
+SessionM1 -> SessionM1 : Xac minh CRC32, roomId,\nexpectedPresenterId, dedup theo "presenterId:msgId"
+SessionM2 -> SessionM2 : Hien banner thong bao & danh sach Announcements
+
+== Phat Slide Anh (SLIDE_FRAG = 3) ==
+PresenterUI -> SessionP : sendSlideImage(presenterId, slideBytes <= 200 KiB)
+SessionP -> SessionP : Chia manh <= 1150B/frag\n(max MAX_TOTAL_FRAGS = 200)
+loop Moi fragment Slide
+  SessionP -> MCGroup : MulticastPacket(SLIDE_FRAG, presenterId, slideId, fragIdx, totalFrags, CRC32)
+  MCGroup --> SessionM1 : Fragment Datagram
+  MCGroup --> SessionM2 : Fragment Datagram
+end
+SessionM1 -> SessionM1 : Ghep slot "presenterId:slideId"\n(MAX_PENDING_SLIDES = 4, SLIDE_TTL_MS = 2500ms) -> render Slide
+
+== Ket thuc Thuyet trinh ==
+PresenterUI -> Server : MULTICAST_STOP_REQ(roomId)
+Server -> Server : PeerDirectoryService.stopMulticast()\n(chi active presenter moi duoc dung)
+Server --> PresenterUI : MULTICAST_STOP_EVENT
+Server --> SessionM1 : MULTICAST_STOP_EVENT
+Server --> SessionM2 : MULTICAST_STOP_EVENT
+@enduml

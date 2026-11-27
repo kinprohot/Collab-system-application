@@ -1,0 +1,51 @@
+@startuml deployment
+title Deployment Diagram: Distributed Multi-Protocol LAN Topology
+
+node "May Server Chat & Signaling" as AppNode {
+  artifact "collab-server-1.0.0-SNAPSHOT.jar\n(ServerMain)" as ChatJar
+  component "TcpServer\n:9000 (0.0.0.0)" as TcpEndpoint
+  component "LinkPreviewService\n(SafeHttpFetcher + SsrfGuard)" as HttpClientComp
+}
+
+node "JVM Tach biet - Quiz RMI Server" as RmiNode {
+  artifact "collab-server-1.0.0-SNAPSHOT.jar\n(QuizRmiServerMain)" as RmiJar
+  component "RMI Registry :1099\n& CollabQuizService :1100\n(RmiFilterFactory)" as RmiEndpoint
+}
+
+node "Database Node" as DbNode {
+  database "MySQL 8.0\ncollab_db (:3306)" as MySQL
+}
+
+node "May Client A (Teacher / Presenter)" as ClientNodeA {
+  component "JavaFX Client\n(ClientLauncher -> ClientApp)" as UiA
+  component "P2PFileServerAdapter\n(TCP Ephemeral)" as P2pA
+  component "UdpMediaTransport\n(Voice/Screen UDP Ephemeral)" as UdpA
+  component "MulticastRoomSession" as McA
+}
+
+node "May Client B (Student / Peer)" as ClientNodeB {
+  component "JavaFX Client\n(ClientLauncher -> ClientApp)" as UiB
+  component "P2PFileClientAdapter\n(.part + SHA-256)" as P2pB
+  component "UdpMediaTransport" as UdpB
+  component "MulticastRoomSession" as McB
+}
+
+cloud "Internet / Web Sites" as Web
+cloud "LAN Multicast Group\n230.0.x.y : 5501+" as LanMc
+
+AppNode ..> MySQL : JDBC / HikariCP\nTCP 3306
+RmiNode ..> MySQL : JDBC / HikariCP\nTCP 3306
+HttpClientComp ..> Web : Outbound HTTP/HTTPS\n(HEAD -> GET + DNS Pinning)
+
+UiA <--> TcpEndpoint : Control/Chat/Signaling\nTCP :9000 (0x434C)
+UiB <--> TcpEndpoint : Control/Chat/Signaling\nTCP :9000 (0x434C)
+
+UiA --> RmiEndpoint : Java RMI\n:1099 / :1100
+UiB --> RmiEndpoint : Java RMI\n:1099 / :1100
+
+P2pA <--> P2pB : Direct P2P File Pull\nTCP Ephemeral (P2PFileFrame)
+UdpA <--> UdpB : Direct P2P Media\nUDP Voice (0x4356) & Screen (0x4353)
+
+McA --> LanMc : UDP Multicast (0x434D)
+LanMc --> McB : UDP Multicast Stream
+@enduml

@@ -1,0 +1,130 @@
+@startuml class-diagram
+title Class Diagram: CollabSystem 3-Layer Architecture & Multi-Protocol Client
+
+package "collab-common (com.collab.common)" {
+  class TcpFrameCodec
+  class P2PFileFrameCodec
+  class VoicePacketCodec
+  class ScreenChunkCodec
+  class MulticastPacketCodec
+  class RoomMulticastMapper
+  class HmacTokenService
+  class SafeHttpFetcher
+  class SsrfGuard
+  interface QuizRemoteService {
+    +listActiveQuizzes(token, roomId)
+    +createQuiz(token, req)
+    +startQuizAttempt(token, quizId)
+    +submitAnswers(token, submission)
+    +getLeaderboard(token, quizId, limit)
+  }
+  class RmiFilterFactory
+}
+
+package "collab-server (com.collab.server)" {
+  class ServerMain
+  class QuizRmiServerMain
+  class TcpServer
+  class ClientConnectionHandler
+  class TcpDispatcher
+  class SessionRegistry
+  class AuthController
+  class RoomController
+  class ChatController
+  class PeerSignalingController
+  class QuizRemoteServiceImpl
+  class AuthService
+  class RoomService
+  class ChatService
+  class LinkPreviewService
+  class PeerDirectoryService
+  class QuizService
+  interface UserRepository
+  interface RoomRepository
+  interface MessageRepository
+  interface LinkPreviewRepository
+  interface FileTransferRepository
+  interface QuizRepository
+  class JdbcUserRepository
+  class JdbcRoomRepository
+  class JdbcMessageRepository
+  class JdbcLinkPreviewRepository
+  class JdbcFileTransferRepository
+  class JdbcQuizRepository
+}
+
+package "collab-client (com.collab.client)" {
+  class ClientApp
+  class LoginController
+  class WorkspaceController
+  class WorkspaceViewModel
+  class LoginViewModel
+  class CollabClientEngine
+  class TcpClientAdapter
+  class P2PFileServerAdapter
+  class P2PFileClientAdapter
+  class ResumableFileStorage
+  class UdpMediaTransport
+  class JitterBuffer
+  class ScreenFrameReassembler
+  class MulticastRoomSession
+  class QuizRmiClientAdapter
+}
+
+ServerMain --> TcpServer
+TcpServer --> ClientConnectionHandler
+TcpServer --> TcpDispatcher
+TcpDispatcher --> AuthController
+TcpDispatcher --> RoomController
+TcpDispatcher --> ChatController
+TcpDispatcher --> PeerSignalingController
+TcpDispatcher --> SessionRegistry
+
+AuthController --> AuthService
+RoomController --> RoomService
+ChatController --> ChatService
+ChatController --> LinkPreviewService
+PeerSignalingController --> PeerDirectoryService
+
+QuizRmiServerMain --> QuizRemoteServiceImpl
+QuizRemoteServiceImpl ..|> QuizRemoteService
+QuizRemoteServiceImpl --> QuizService
+
+AuthService --> UserRepository
+RoomService --> RoomRepository
+ChatService --> RoomRepository
+ChatService --> MessageRepository
+LinkPreviewService --> LinkPreviewRepository
+LinkPreviewService --> SafeHttpFetcher
+SafeHttpFetcher --> SsrfGuard
+PeerDirectoryService --> RoomRepository
+PeerDirectoryService --> FileTransferRepository
+QuizService --> QuizRepository
+QuizService --> RoomRepository
+
+JdbcUserRepository ..|> UserRepository
+JdbcRoomRepository ..|> RoomRepository
+JdbcMessageRepository ..|> MessageRepository
+JdbcLinkPreviewRepository ..|> LinkPreviewRepository
+JdbcFileTransferRepository ..|> FileTransferRepository
+JdbcQuizRepository ..|> QuizRepository
+
+ClientApp --> LoginController
+ClientApp --> WorkspaceController
+WorkspaceController --> WorkspaceViewModel
+WorkspaceController --> CollabClientEngine
+LoginController --> LoginViewModel
+LoginController --> CollabClientEngine
+
+CollabClientEngine --> TcpClientAdapter
+CollabClientEngine --> P2PFileServerAdapter
+CollabClientEngine --> P2PFileClientAdapter
+CollabClientEngine --> UdpMediaTransport
+CollabClientEngine --> MulticastRoomSession
+CollabClientEngine --> QuizRmiClientAdapter
+
+P2PFileClientAdapter --> ResumableFileStorage
+UdpMediaTransport *-- JitterBuffer
+UdpMediaTransport *-- ScreenFrameReassembler
+QuizRmiClientAdapter ..> QuizRemoteService
+@enduml

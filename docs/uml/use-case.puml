@@ -1,0 +1,70 @@
+@startuml use-case
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Guest\n(Unauthenticated)" as Guest
+actor "Member\n(role = MEMBER)" as Member
+actor "Teacher\n(role = TEACHER / ADMIN)" as Teacher
+actor "Peer Receiver" as Peer
+
+Teacher --|> Member
+
+rectangle "CollabSystem Distributed Platform" {
+  package "1. Tai khoan & Phong (TCP)" {
+    usecase "UC-01 Dang ky tai khoan\n(BCrypt + RateLimit)" as UC01
+    usecase "UC-02 Dang nhap / Dang xuat\n(HMAC-SHA256 Token)" as UC02
+    usecase "UC-03 Tao / Xem / Vao / Roi phong" as UC03
+    usecase "UC-04 Chat nhom thoi gian thuc\n& Tai lich su phan trang" as UC04
+  }
+
+  package "2. Xem truoc Lien ket (HTTP)" {
+    usecase "UC-05 Trich xuat & Cache\nLink Preview (HEAD -> GET + SsrfGuard)" as UC05
+  }
+
+  package "3. Truyen tep P2P Lai (TCP)" {
+    usecase "UC-06 Gui yeu cau chia se tep\n(Offer + P2P Endpoint)" as UC06
+    usecase "UC-07 Tai truc tiep P2P\n(.part Resume + SHA-256 / Cancel)" as UC07
+    usecase "UC-08 Chuyen tiep tep qua Server\n(FILE_RELAY_CHUNK Fallback)" as UC08
+  }
+
+  package "4. Goi thoai & Man hinh P2P (UDP)" {
+    usecase "UC-09 Bao hieu cuoc goi P2P\n(Invite / Accept / Reject / End)" as UC09
+    usecase "UC-10 Goi thoai PCM 16kHz\n(VoicePacketCodec + JitterBuffer)" as UC10
+    usecase "UC-11 Chia se man hinh JPEG\n(Robot + ScreenFrameReassembler)" as UC11
+  }
+
+  package "5. Thuyet trinh Nhom (UDP Multicast)" {
+    usecase "UC-12 Bat / Tat thuyet trinh\ntren nhom Lop D (230.0.x.y)" as UC12
+    usecase "UC-13 Phat & Nhan Thong bao / Slide\n(CRC32 + Dedup)" as UC13
+  }
+
+  package "6. Thi Trac nghiem Nhanh (Java RMI)" {
+    usecase "UC-14 Tao de thi Quiz\n(Kiem tra role TEACHER/ADMIN)" as UC14
+    usecase "UC-15 Lam bai & Nop bai RMI\n(Cham diem server + Bang diem)" as UC15
+  }
+}
+
+Guest --> UC01
+Guest --> UC02
+
+Member --> UC03
+Member --> UC04
+Member --> UC05
+Member --> UC06
+Member --> UC08
+Member --> UC09
+Member --> UC10
+Member --> UC11
+Member --> UC12
+Member --> UC13
+Member --> UC15
+
+Teacher --> UC14
+
+Peer --> UC07
+Peer --> UC10
+Peer --> UC11
+Peer --> UC13
+
+UC04 ..> UC05 : <<extend>> khi co URL hop le
+@enduml

@@ -1,0 +1,47 @@
+@startuml sequence-udp-media
+title Sequence: P2P UDP Voice (JitterBuffer) & Screen Share (JPEG Fragments + CRC32)
+
+actor "Caller Client" as Caller
+participant "UdpMediaTransport\n(Caller)" as UdpA
+participant "TcpServer &\nPeerSignalingController" as Server
+participant "UdpMediaTransport\n(Callee)" as UdpB
+actor "Callee Client" as Callee
+
+== Bao hieu cuoc goi qua TCP Server ==
+Caller -> Server : MEDIA_INVITE_REQ(roomId, targetUserId, voice, screenShare)
+Server -> Server : PeerDirectoryService.buildMediaInvite()\n(gan callerIp, callerVoicePort, callerScreenPort)
+Server --> Callee : MEDIA_INVITE_EVENT(callId, callerIp, callerVoicePort, callerScreenPort)
+Callee -> Callee : Hien incomingCallBanner -> Nhan Accept
+Callee -> Server : MEDIA_RESPONSE_REQ(callId, roomId, callerId, accepted=true)
+Server --> Caller : MEDIA_RESPONSE_EVENT(responderIp, responderVoicePort, responderScreenPort)
+
+== Truyen du lieu da phuong tien UDP truc tiep ==
+Caller -> UdpA : startMediaStreaming(responderIp, ports, voice, screen)
+UdpA -> UdpA : resetPlaybackState()\nsetExpectedPeerAddress(responderIp)
+Callee -> UdpB : respondToMediaInvite(accepted=true)
+UdpB -> UdpB : resetPlaybackState()\nsetExpectedPeerAddress(callerIp)
+
+par Luong Thoai P2P (VoicePacketCodec 0x4356)
+  loop Moi 20ms (640B PCM 16kHz mono)
+    UdpA -> UdpB : UDP Datagram [Magic 0x4356 | Ver/Flg | Codec | StreamId | SeqNum | TsUs | PCM]
+    UdpB -> UdpB : Kiem tra expectedPeerAddress\nJitterBuffer.offer(seqNum, pcm)
+    Callee -> UdpB : JitterBuffer.poll() -> SpeakerPlaybackSink\n(PLC silence neu mat goi)
+  end
+else Luong Chia se Man hinh (ScreenChunkCodec 0x4353)
+  loop Frame anh JPEG (Robot -> ImageIO)
+    UdpA -> UdpA : ScreenFrameReassembler.fragment(<= 1200B/chunk)
+    loop Moi fragment <= 1228B (24B header + payload + 4B CRC32)
+      UdpA -> UdpB : UDP Datagram [Magic 0x4353 | StreamId | FrameId | FragIdx/Total | TsMs | Frag | CRC32]
+      UdpB -> UdpB : Xac minh CRC32 & expectedPeerAddress\nScreenFrameReassembler.accept(pkt, now)
+    end
+    UdpB -> Callee : Frame hoan chinh (FFD8..FFD9) -> LatestFrameDispatcher -> ImageView\n(Bo qua frame qua TTL 250ms hoac mat fragment)
+  end
+end
+
+== Ket thuc cuoc goi ==
+Caller -> Server : MEDIA_END_REQ(callId, roomId)
+Server -> Server : verify isMember(roomId, requesterId)
+Server --> Callee : MEDIA_END_EVENT
+Caller -> UdpA : resetPlaybackState()
+Callee -> UdpB : resetPlaybackState()
+@enduml
