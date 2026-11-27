@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs exclusion filter for collab-system.
+  Add entries here when a finding is a known false-positive or acceptable risk.
+  Document each suppression: class, bug pattern, and reason.
+-->
+<FindBugsFilter
+    xmlns="https://github.com/spotbugs/filter/3.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0
+        https://raw.githubusercontent.com/spotbugs/spotbugs/master/spotbugs/etc/findbugsfilter.xsd">
+
+    <!--
+      SchemaBootstrapper uses Statement (not PreparedStatement) only for DDL
+      (CREATE TABLE ... IF NOT EXISTS) from trusted classpath migration SQL with no user input.
+    -->
+    <Match>
+        <Class name="com.collab.server.config.SchemaBootstrapper"/>
+        <Bug pattern="SQL_INJECTION_JDBC,SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE"/>
+    </Match>
+
+    <!--
+      Serializable DTO records used only over internal RMI loopback between
+      server and quiz server. Java records compute structural serialization metadata.
+    -->
+    <Match>
+        <Package name="~com\.collab\.common\.dto\..*"/>
+        <Bug pattern="SE_NO_SERIALVERSIONID"/>
+    </Match>
+
+    <!--
+      Test classes: relaxed rules — EI_EXPOSE_REP, DM_DEFAULT_ENCODING are
+      acceptable in JUnit 5 test classes.
+    -->
+    <Match>
+        <Class name="~.*Test"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2,DM_DEFAULT_ENCODING"/>
+    </Match>
+
+</FindBugsFilter>

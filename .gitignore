@@ -1,0 +1,25 @@
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+logs/
+.env
+.env.local
+downloads/
+*.part
+*.meta
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+.eclipse/
+.DS_Store
+Thumbs.db
+# OWASP Dependency-Check local NVD cache (large binary files)
+.dependency-check/
+dependency-check-data/
+
