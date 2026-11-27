@@ -1,0 +1,57 @@
+package com.collab.common.protocol.tcp;
+
+/**
+ * All control, chat, room, signaling, file relay, link-preview, and heartbeat message types.
+ */
+public enum MessageType {
+    REGISTER_REQ,
+    REGISTER_RES,
+    LOGIN_REQ,
+    LOGIN_RES,
+    LOGOUT_REQ,
+    LOGOUT_RES,
+
+    ROOM_CREATE_REQ,
+    ROOM_CREATE_RES,
+    ROOM_LIST_REQ,
+    ROOM_LIST_RES,
+    ROOM_JOIN_REQ,
+    ROOM_JOIN_RES,
+    ROOM_LEAVE_REQ,
+    ROOM_LEAVE_RES,
+
+    CHAT_SEND_REQ,
+    CHAT_MESSAGE_EVENT,
+    CHAT_HISTORY_REQ,
+    CHAT_HISTORY_RES,
+    PRESENCE_EVENT,
+
+    LINK_PREVIEW_REQ,
+    LINK_PREVIEW_EVENT,
+
+    PEER_REGISTER_REQ,
+    PEER_REGISTER_RES,
+
+    FILE_OFFER_REQ,
+    FILE_OFFER_EVENT,
+    FILE_CANCEL_REQ,
+    FILE_CANCEL_EVENT,
+    FILE_RELAY_CHUNK,
+
+    MEDIA_INVITE_REQ,
+    MEDIA_INVITE_EVENT,
+    MEDIA_RESPONSE_REQ,
+    MEDIA_RESPONSE_EVENT,
+    MEDIA_END_REQ,
+    MEDIA_END_EVENT,
+    MEDIA_RELAY_PACKET,
+
+    MULTICAST_START_REQ,
+    MULTICAST_START_EVENT,
+    MULTICAST_STOP_REQ,
+    MULTICAST_STOP_EVENT,
+
+    HEARTBEAT_PING,
+    HEARTBEAT_PONG,
+    ERROR
+}
